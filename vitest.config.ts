@@ -13,7 +13,8 @@ export default defineConfig({
   test: {
     environment: "node",
     // The engine (src/core) is the hard-tested layer; src/data covers the
-    // small static Salamanca dataset with a sanity check.
-    include: ["src/core/**/*.test.ts", "src/data/**/*.test.ts"],
+    // small static Salamanca dataset with a sanity check; src/ui and
+    // src/store hold pure helpers (formatting, CSV, persistence) only.
+    include: ["src/core/**/*.test.ts", "src/data/**/*.test.ts", "src/ui/**/*.test.ts", "src/store/**/*.test.ts"],
   },
 });

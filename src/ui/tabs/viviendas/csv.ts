@@ -1,4 +1,20 @@
+/**
+ * CSV import/export.
+ *
+ * Export targets Spanish Excel/Numbers out of the box: UTF-8 BOM (otherwise
+ * Excel mangles "Garrido – Ático"), `;` as separator and decimal commas
+ * (Excel's es-ES defaults — a comma-separated file opens as one column).
+ *
+ * Import is lenient: BOM or not, `;` / `,` / tab separators (auto-detected),
+ * quoted fields with embedded separators or newlines, and numbers written
+ * as "200000", "200.000" or "1.250,50".
+ */
+import type { ScheduleRow } from "@/core/schedule";
 import type { TipoVivienda, ViviendaCandidata } from "@/store/types";
+import { parseNumberEs } from "@/ui/parse";
+
+const BOM = "\uFEFF";
+const SEP = ";";
 
 const COLUMNS = [
   "nombre",
@@ -9,108 +25,148 @@ const COLUMNS = [
   "tipoVivienda",
   "municipioRural",
   "valorReferencia",
-];
+] as const;
 
-function csvEscape(v: string): string {
-  if (/[",\n]/.test(v)) return `"${v.replace(/"/g, '""')}"`;
+function csvEscape(v: string, sep: string): string {
+  if (v.includes(sep) || /["\n\r]/.test(v)) return `"${v.replace(/"/g, '""')}"`;
   return v;
 }
 
+function num(v: number, decimals = 2): string {
+  if (!Number.isFinite(v)) return "";
+  return (Math.round(v * 10 ** decimals) / 10 ** decimals).toString().replace(".", ",");
+}
+
+function toCsv(header: readonly string[], rows: string[][]): string {
+  return BOM + [header, ...rows].map((r) => r.map((c) => csvEscape(c, SEP)).join(SEP)).join("\r\n") + "\r\n";
+}
+
 export function viviendasToCsv(viviendas: ViviendaCandidata[]): string {
-  const rows = viviendas.map((v) =>
-    [
+  return toCsv(
+    COLUMNS,
+    viviendas.map((v) => [
       v.nombre,
-      String(v.precio),
-      String(v.metrosUtiles),
-      String(v.metrosConstruidos),
+      num(v.precio),
+      num(v.metrosUtiles),
+      num(v.metrosConstruidos),
       v.barrioId ?? "",
       v.tipoVivienda,
       String(v.municipioRural),
-      v.valorReferencia !== undefined ? String(v.valorReferencia) : "",
-    ]
-      .map(csvEscape)
-      .join(","),
+      v.valorReferencia !== undefined ? num(v.valorReferencia) : "",
+    ]),
   );
-  return [COLUMNS.join(","), ...rows].join("\n");
 }
 
-function parseCsvLine(line: string): string[] {
-  const out: string[] = [];
+export function scheduleToCsv(filas: ScheduleRow[]): string {
+  return toCsv(
+    ["n", "fecha", "saldoInicial", "tipoAnual", "cuota", "principal", "interes", "extra", "saldoFinal"],
+    filas.map((f) => [
+      String(f.n),
+      f.fecha,
+      num(f.saldoInicial),
+      num(f.tipoAnualVigente * 100, 4),
+      num(f.cuota),
+      num(f.principal),
+      num(f.interes),
+      num(f.extra),
+      num(f.saldoFinal),
+    ]),
+  );
+}
+
+/** Picks the separator that occurs most often (outside quotes) in the header line. */
+function detectSeparator(headerLine: string): string {
+  const counts = { ";": 0, ",": 0, "\t": 0 } as Record<string, number>;
+  let inQuotes = false;
+  for (const c of headerLine) {
+    if (c === '"') inQuotes = !inQuotes;
+    else if (!inQuotes && c in counts) counts[c]++;
+  }
+  const [best, n] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  return n > 0 ? best : ",";
+}
+
+/** RFC-4180-ish parser: quoted fields may contain the separator, doubled quotes and newlines. */
+export function parseCsv(text: string): string[][] {
+  const src = text.startsWith(BOM) ? text.slice(1) : text;
+  const firstLine = src.split(/\r?\n/, 1)[0] ?? "";
+  const sep = detectSeparator(firstLine);
+  const rows: string[][] = [];
+  let row: string[] = [];
   let cur = "";
   let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
     if (inQuotes) {
       if (c === '"') {
-        if (line[i + 1] === '"') {
+        if (src[i + 1] === '"') {
           cur += '"';
           i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        cur += c;
-      }
-    } else if (c === '"') {
-      inQuotes = true;
-    } else if (c === ",") {
-      out.push(cur);
+        } else inQuotes = false;
+      } else cur += c;
+    } else if (c === '"') inQuotes = true;
+    else if (c === sep) {
+      row.push(cur);
       cur = "";
-    } else {
-      cur += c;
-    }
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && src[i + 1] === "\n") i++;
+      row.push(cur);
+      rows.push(row);
+      row = [];
+      cur = "";
+    } else cur += c;
   }
-  out.push(cur);
-  return out;
+  if (cur !== "" || row.length > 0) {
+    row.push(cur);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((c) => c.trim() !== ""));
 }
 
-/** Parses a CSV in the shape viviendasToCsv produces. Skips rows missing a valid precio/metrosConstruidos. */
-export function csvToViviendas(text: string): Omit<ViviendaCandidata, "id">[] {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-  if (lines.length < 2) return [];
-  const header = parseCsvLine(lines[0]).map((h) => h.trim());
+export interface ImportResult {
+  viviendas: Omit<ViviendaCandidata, "id">[];
+  /** 1-based line numbers of data rows skipped for a missing/invalid precio or superficie. */
+  omitidas: number[];
+  /** Set when the file doesn't look like a HipoSim export at all. */
+  error?: string;
+}
+
+export function csvToViviendas(text: string): ImportResult {
+  const rows = parseCsv(text);
+  if (rows.length === 0) return { viviendas: [], omitidas: [], error: "El archivo está vacío." };
+  const header = rows[0].map((h) => h.trim());
   const idx = (name: string) => header.indexOf(name);
-
-  const result: Omit<ViviendaCandidata, "id">[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const cols = parseCsvLine(lines[i]);
-    const precio = Number(cols[idx("precio")]);
-    const metrosConstruidos = Number(cols[idx("metrosConstruidos")]);
-    const metrosUtiles = Number(cols[idx("metrosUtiles")]);
-    if (
-      !Number.isFinite(precio) ||
-      precio <= 0 ||
-      !Number.isFinite(metrosConstruidos) ||
-      metrosConstruidos <= 0 ||
-      !Number.isFinite(metrosUtiles) ||
-      metrosUtiles <= 0
-    ) {
-      continue;
-    }
-    const barrioIdRaw = cols[idx("barrioId")];
-    const valorReferenciaRaw = idx("valorReferencia") >= 0 ? cols[idx("valorReferencia")] : "";
-    const valorReferencia = valorReferenciaRaw ? Number(valorReferenciaRaw) : undefined;
-
-    result.push({
-      nombre: cols[idx("nombre")] || "Sin nombre",
-      precio,
-      metrosUtiles,
-      metrosConstruidos,
-      barrioId: barrioIdRaw || null,
-      tipoVivienda: (cols[idx("tipoVivienda")] === "obraNueva" ? "obraNueva" : "segundaMano") as TipoVivienda,
-      municipioRural: cols[idx("municipioRural")] === "true",
-      valorReferencia: valorReferencia && Number.isFinite(valorReferencia) ? valorReferencia : undefined,
-    });
+  if (idx("precio") < 0 || idx("metrosConstruidos") < 0) {
+    return {
+      viviendas: [],
+      omitidas: [],
+      error: "No se reconocen las columnas. Exporta primero un CSV desde HipoSim y úsalo como plantilla.",
+    };
   }
-  return result;
-}
+  const col = (r: string[], name: string) => (idx(name) >= 0 ? (r[idx(name)] ?? "").trim() : "");
 
-export function downloadCsv(filename: string, content: string): void {
-  const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  const viviendas: Omit<ViviendaCandidata, "id">[] = [];
+  const omitidas: number[] = [];
+  rows.slice(1).forEach((r, i) => {
+    const precio = parseNumberEs(col(r, "precio"));
+    const metrosConstruidos = parseNumberEs(col(r, "metrosConstruidos"));
+    const utilesRaw = parseNumberEs(col(r, "metrosUtiles"));
+    if (!(precio > 0) || !(metrosConstruidos > 0)) {
+      omitidas.push(i + 2);
+      return;
+    }
+    const valorReferencia = parseNumberEs(col(r, "valorReferencia"));
+    viviendas.push({
+      nombre: col(r, "nombre") || "Sin nombre",
+      precio,
+      // Older/hand-made files may lack útiles: estimate at the usual ~85%.
+      metrosUtiles: utilesRaw > 0 ? utilesRaw : Math.round(metrosConstruidos * 0.85),
+      metrosConstruidos,
+      barrioId: col(r, "barrioId") || null,
+      tipoVivienda: (col(r, "tipoVivienda") === "obraNueva" ? "obraNueva" : "segundaMano") as TipoVivienda,
+      municipioRural: /^(true|s[ií]|1)$/i.test(col(r, "municipioRural")),
+      valorReferencia: valorReferencia > 0 ? valorReferencia : undefined,
+    });
+  });
+  return { viviendas, omitidas };
 }

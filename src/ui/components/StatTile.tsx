@@ -1,4 +1,6 @@
-type Status = "neutral" | "good" | "warning" | "critical";
+import { InfoDot } from "./Field";
+
+export type Status = "neutral" | "good" | "warning" | "critical";
 
 const STATUS_COLOR: Record<Status, string> = {
   neutral: "var(--text)",
@@ -13,24 +15,34 @@ export function StatTile({
   sublabel,
   status = "neutral",
   title,
+  emphasis = false,
 }: {
   label: string;
   value: string;
   sublabel?: string;
   status?: Status;
-  /** Native hover tooltip (title attribute) — use to explain what the figure means or how it's derived. */
+  /** Explanation shown on hover via an (i) marker — what the figure means or how it's derived. */
   title?: string;
+  /** Visually lead the row (accent edge) — use for the one number the view is about. */
+  emphasis?: boolean;
 }) {
   return (
     <div
-      className="rounded-lg border px-4 py-3"
-      style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-      title={title}
+      className="relative overflow-hidden rounded-lg border px-4 py-3"
+      style={{ background: "var(--surface)", borderColor: emphasis ? "var(--accent-dim)" : "var(--border)" }}
     >
-      <div className="text-xs" style={{ color: "var(--text-muted)" }}>
+      {(emphasis || status !== "neutral") && (
+        <span
+          aria-hidden
+          className="absolute inset-y-0 left-0 w-0.5"
+          style={{ background: emphasis && status === "neutral" ? "var(--accent)" : STATUS_COLOR[status] }}
+        />
+      )}
+      <div className="flex items-center gap-1 text-xs" style={{ color: "var(--text-muted)" }}>
         {label}
+        {title && <InfoDot text={title} />}
       </div>
-      <div className="tabular-nums mt-1 text-2xl font-semibold" style={{ color: STATUS_COLOR[status] }}>
+      <div className="tabular-nums mt-1 truncate text-2xl font-semibold" style={{ color: STATUS_COLOR[status] }} title={value}>
         {value}
       </div>
       {sublabel && (

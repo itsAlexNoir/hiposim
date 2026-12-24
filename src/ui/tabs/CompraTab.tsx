@@ -1,6 +1,7 @@
-import { RANGOS_OTROS_COSTES } from "@/core/spain/costs";
+import { DEFAULT_OTROS_COSTES, RANGOS_OTROS_COSTES } from "@/core/spain/costs";
 import { useAppStore } from "@/store/useAppStore";
 import { useAsequibilidad, useResumenCompra, useViviendaActiva } from "@/store/selectors";
+import { Button, EmptyState } from "@/ui/components/Button";
 import { Card } from "@/ui/components/Card";
 import { NumberField, PercentField, SelectField, ToggleField } from "@/ui/components/Field";
 import { StatTile } from "@/ui/components/StatTile";
@@ -17,11 +18,20 @@ export function CompraTab() {
   const resumen = useResumenCompra();
   const asequibilidad = useAsequibilidad();
 
+  const setActiveTab = useAppStore((s) => s.setActiveTab);
+
   if (!vivienda || !resumen) {
     return (
-      <div style={{ color: "var(--text-muted)" }}>
-        Selecciona una vivienda arriba a la derecha para ver su desglose de compra.
-      </div>
+      <EmptyState
+        title="Elige una vivienda para ver lo que cuesta comprarla"
+        action={
+          <Button variant="primary" onClick={() => setActiveTab("viviendas")}>
+            Ir a Viviendas
+          </Button>
+        }
+      >
+        Aquí verás el ITP o IVA+AJD de Castilla y León con tus reducciones, más notaría, registro, gestoría y tasación.
+      </EmptyState>
     );
   }
 
@@ -31,7 +41,7 @@ export function CompraTab() {
         <StatTile label="Precio vivienda" value={formatEUR(resumen.precio)} />
         <StatTile label="Impuestos" value={formatEUR(resumen.totalImpuestos)} />
         <StatTile label="Otros costes" value={formatEUR(resumen.totalOtrosCostes)} />
-        <StatTile label="Total desembolso" value={formatEUR(resumen.totalDesembolso)} status="warning" />
+        <StatTile label="Total desembolso" value={formatEUR(resumen.totalDesembolso)} emphasis sublabel={`${formatEUR(resumen.totalDesembolso - resumen.precio)} sobre el precio`} />
       </div>
 
       <Card title={vivienda.nombre} subtitle="Tipo de vivienda y elegibilidad para tipos reducidos">
@@ -47,6 +57,7 @@ export function CompraTab() {
           />
           <NumberField
             label="Valor de referencia catastral"
+            help="Lo publica el Catastro. Si es mayor que el precio, Hacienda calcula el impuesto sobre él. Déjalo en 0 si no lo conoces."
             value={vivienda.valorReferencia ?? 0}
             onChange={(v) => updateVivienda(vivienda.id, { valorReferencia: v || undefined })}
             step={1000}
@@ -109,7 +120,7 @@ export function CompraTab() {
         </div>
       </Card>
 
-      <Card title="Desglose de la compra" subtitle="Impuestos según la Junta de Castilla y León · notaría, registro, gestoría y tasación a cargo del comprador">
+      <Card title="Gastos sobre el precio" subtitle="Impuestos según la Junta de Castilla y León · notaría, registro, gestoría y tasación a cargo del comprador · pasa el ratón por una barra para ver el detalle">
         <CostWaterfall partidas={resumen.partidas} />
       </Card>
 
@@ -117,7 +128,7 @@ export function CompraTab() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <PercentField
             label="Notaría"
-            value={otrosCostes.notariaPct ?? 0.0035}
+            value={otrosCostes.notariaPct ?? DEFAULT_OTROS_COSTES.notariaPct}
             onChange={(v) => setOtrosCostes({ notariaPct: v })}
             step={0.05}
             min={RANGOS_OTROS_COSTES.notariaPct[0] * 100}
@@ -125,7 +136,7 @@ export function CompraTab() {
           />
           <PercentField
             label="Registro"
-            value={otrosCostes.registroPct ?? 0.00175}
+            value={otrosCostes.registroPct ?? DEFAULT_OTROS_COSTES.registroPct}
             onChange={(v) => setOtrosCostes({ registroPct: v })}
             step={0.05}
             min={RANGOS_OTROS_COSTES.registroPct[0] * 100}
@@ -133,7 +144,7 @@ export function CompraTab() {
           />
           <NumberField
             label="Gestoría"
-            value={otrosCostes.gestoria ?? 300}
+            value={otrosCostes.gestoria ?? DEFAULT_OTROS_COSTES.gestoria}
             onChange={(v) => setOtrosCostes({ gestoria: v })}
             step={50}
             min={0}
@@ -141,7 +152,7 @@ export function CompraTab() {
           />
           <NumberField
             label="Tasación"
-            value={otrosCostes.tasacion ?? 325}
+            value={otrosCostes.tasacion ?? DEFAULT_OTROS_COSTES.tasacion}
             onChange={(v) => setOtrosCostes({ tasacion: v })}
             step={25}
             min={RANGOS_OTROS_COSTES.tasacion[0]}

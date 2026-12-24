@@ -117,3 +117,37 @@ describe("compararAlquilarComprar — degenerate cases", () => {
     expect(result.ok).toBe(false);
   });
 });
+
+describe("compararAlquilarComprar — real payment stream", () => {
+  const base = {
+    anios: 20,
+    entradaAportada: 40_000,
+    costesCompra: 15_000,
+    cuotaHipotecaMensual: 900,
+    costesRecurrentesAnuales: DEFAULT_COSTES_RECURRENTES,
+    valorViviendaEstimadoFinal: 250_000,
+    saldoPendienteFinal: 0,
+    alquilerMensualInicial: 700,
+    crecimientoAlquilerAnual: 0.02,
+    rentabilidadInversionAnual: 0.04,
+  };
+
+  it("stops charging the buyer once the loan is paid off", () => {
+    // 10-year loan inside a 20-year horizon: years 11-20 have no mortgage payment.
+    const pagosHipoteca = Array.from({ length: 120 }, () => 900);
+    const flat = compararAlquilarComprar(base);
+    const real = compararAlquilarComprar({ ...base, pagosHipoteca });
+    if (!flat.ok || !real.ok) throw new Error("expected ok");
+    // The renter no longer gets to invest ~900 €/month the buyer isn't paying.
+    expect(real.patrimonioNetoAlquilando).toBeLessThan(flat.patrimonioNetoAlquilando);
+    expect(real.diferencia).toBeGreaterThan(flat.diferencia);
+  });
+
+  it("matches the flat model when the stream is a constant cuota over the whole horizon", () => {
+    const pagosHipoteca = Array.from({ length: 240 }, () => 900);
+    const flat = compararAlquilarComprar(base);
+    const real = compararAlquilarComprar({ ...base, pagosHipoteca });
+    if (!flat.ok || !real.ok) throw new Error("expected ok");
+    expect(real.patrimonioNetoAlquilando).toBeCloseTo(flat.patrimonioNetoAlquilando, 6);
+  });
+});

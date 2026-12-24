@@ -119,9 +119,20 @@ La UI (gráficos, tablas, KPIs) renderiza los resultados — nunca escribe de vu
 
 ## Persistencia
 
-`src/store/persistStorage.ts` implementa la interfaz `StateStorage` de Zustand con detección de entorno: si `window.__TAURI_INTERNALS__` existe, usa `@tauri-apps/plugin-fs` para leer/escribir un único archivo JSON en el directorio de datos de la app (vía `appDataDir()`); si no, usa `localStorage`. La resolución de backend se memoiza tras la primera llamada.
+`src/store/persistStorage.ts` implementa la interfaz `StateStorage` de Zustand. En el navegador (`vite dev`) usa `localStorage`. Dentro de Tauri llama a tres comandos Rust (`load_state`, `save_state`, `clear_state`) a través de `src/platform/native.ts`, el único módulo que habla con el shell nativo.
 
-`useAppStore.ts` usa `partialize` para persistir solo los slices de datos (excluye `activeTab` y todas las funciones), y un `merge` a medida que combina cada slice de configuración por separado contra sus valores por defecto — así, si una versión futura añade un campo nuevo a `HipotecaConfig`, un estado persistido de una versión antigua que no lo tenga recibe el valor por defecto de ese campo en vez de `undefined`.
+`src-tauri/src/persist.rs` resuelve dos problemas del adaptador anterior (que escribía el JSON desde el webview con `plugin-fs` en cada pulsación):
+
+- **Orden y coste**: `save_state` solo sustituye en memoria la última instantánea; un hilo escritor espera a que pasen 400 ms sin cambios y escribe una sola vez. Al cerrar la app (`RunEvent::Exit`) se fuerza un `flush` síncrono, así que nunca se pierde la última edición.
+- **Atomicidad**: se escribe en `hiposim-state.json.tmp`, `fsync`, y `rename` sobre el archivo real; el anterior (si era JSON válido) pasa a `.bak`. `load_state` cae al `.bak` si el principal no se puede parsear.
+
+Como consecuencia el webview ya no tiene ningún permiso `fs:*` (ver `capabilities/default.json`). La exportación CSV usa el comando `export_text_file`, que abre un diálogo nativo "Guardar como…" (`tauri-plugin-dialog`) y escribe solo en la ruta que elige el usuario.
+
+`useAppStore.ts` usa `partialize` para persistir los slices de datos y la pestaña activa (excluye las funciones), y un `merge` a medida que combina cada slice de configuración contra sus valores por defecto y corrige una `viviendaSeleccionadaId` que ya no exista. `useHasHydrated()` permite a `App.tsx` no pintar nada hasta tener el estado cargado, evitando un parpadeo con los datos de ejemplo.
+
+### Caché de estado derivado
+
+`selectors.ts` guarda `solveLoan` y `generateSchedule` en `WeakMap`s indexados por el objeto `hipoteca` (inmutable: cada edición crea uno nuevo). Así todos los hooks y componentes comparten un único cálculo por cambio, en vez de que cada hook rehiciera el suyo.
 
 ## Cómo se probó (y cómo probar lo nuevo)
 
@@ -138,7 +149,7 @@ Patrones usados en los tests existentes, a seguir para código nuevo:
 - **Casos degenerados**: tipo cero, cuota que no cubre ni los intereses, capital negativo — cada función pública del motor debería tener un test que confirme que esos casos dan un error claro, no `NaN` ni un bucle infinito.
 - **Property.ts / rentbuy.ts**: cuando la aritmética es más una decisión de modelo que una fórmula única y verificable, un test de sanidad direccional (p. ej. "alquiler barato + buena rentabilidad alternativa → alquilar gana") es más honesto que fingir un valor dorado inventado.
 
-La UI (`src/ui/`) no tiene tests unitarios — se verificó manualmente con capturas de pantalla reales vía Playwright durante el desarrollo (ver el historial de la sesión de construcción para el detalle de qué se comprobó).
+Los componentes de la UI no tienen tests unitarios (sí sus helpers puros: `format`, `parse`, `csv`); se verificaron manualmente con capturas de pantalla reales vía Playwright durante el desarrollo (ver el historial de la sesión de construcción para el detalle de qué se comprobó).
 
 ## Añadir una funcionalidad nueva
 

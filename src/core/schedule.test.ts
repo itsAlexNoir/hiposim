@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pmt } from "./finance";
-import { generateSchedule, type ScheduleSuccess } from "./schedule";
+import { paymentDate, generateSchedule, type ScheduleSuccess } from "./schedule";
 
 function expectOk(result: ReturnType<typeof generateSchedule>): asserts result is ScheduleSuccess {
   if (!result.ok) throw new Error(`Expected ok, got error: ${result.error}`);
@@ -335,5 +335,46 @@ describe("generateSchedule — degenerate cases", () => {
     });
     expectOk(result);
     expect(result.filas[0].cuota).toBeCloseTo(expectedCuota, 6);
+  });
+});
+
+describe("paymentDate — calendar arithmetic", () => {
+  it("clamps end-of-month signing dates instead of overflowing into the next month", () => {
+    const start = new Date(2026, 0, 31); // 31 Jan 2026, local
+    expect(paymentDate(start, 1)).toBe("2026-02-28");
+    expect(paymentDate(start, 2)).toBe("2026-03-31");
+    expect(paymentDate(start, 3)).toBe("2026-04-30");
+    expect(paymentDate(new Date(2027, 11, 31), 2)).toBe("2028-02-29"); // leap year
+  });
+
+  it("uses the local calendar day, not the UTC one", () => {
+    const lateEvening = new Date(2026, 5, 15, 23, 45);
+    expect(paymentDate(lateEvening, 1)).toBe("2026-07-15");
+    expect(paymentDate(lateEvening, 12)).toBe("2027-06-15");
+  });
+});
+
+describe("amortización anticipada recurrente with an invalid frequency", () => {
+  it("degrades to a single payment instead of silently never applying", () => {
+    const result = generateSchedule({
+      capital: 100_000,
+      plazoMeses: 120,
+      fechaInicio: GOLDEN_START,
+      tasa: { tipo: "fijo", tipoAnual: 0.03 },
+      amortizacionesAnticipadas: [
+        // what the UI used to produce when switching "unica" -> "recurrente"
+        { tipo: "recurrente", mes: 12, importe: 5_000, modo: "reducirPlazo" } as unknown as {
+          tipo: "recurrente";
+          mes: number;
+          importe: number;
+          frecuenciaMeses: number;
+          modo: "reducirPlazo";
+        },
+      ],
+    });
+    expectOk(result);
+    const extras = result.filas.filter((f) => f.extra > 0);
+    expect(extras).toHaveLength(1);
+    expect(extras[0].n).toBe(12);
   });
 });

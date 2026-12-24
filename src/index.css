@@ -71,3 +71,59 @@ body {
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/*
+ * Tailwind v4's preflight makes `border-color` default to currentColor —
+ * i.e. white text → white borders. Every bare `border`/`border-b` utility
+ * (table rows especially) rendered as a bright white line. Default every
+ * border to the hairline token instead; explicit colors still win.
+ */
+@layer base {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    border-color: var(--border);
+  }
+
+  button:not(:disabled),
+  [role="tab"] {
+    cursor: pointer;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* Quiet dark scrollbars so long tables don't get a bright system gutter. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+/* Data tables: zebra-free, hover highlights the row under the pointer. */
+.data-table tbody tr {
+  transition: background-color 120ms;
+}
+.data-table tbody tr:hover {
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+}
+.data-table th {
+  background: var(--surface-raised);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

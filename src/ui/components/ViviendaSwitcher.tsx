@@ -10,10 +10,11 @@ export function ViviendaSwitcher() {
 
   return (
     <label className="flex items-center gap-2 text-xs" style={{ color: "var(--text-muted)" }}>
-      <span>Vivienda activa</span>
+      <span className="hidden lg:inline">Vivienda activa</span>
       <select
-        className="tabular-nums rounded border px-2 py-1.5 text-sm"
-        style={{ background: "var(--surface-raised)", borderColor: "var(--border)", color: "var(--text)" }}
+        aria-label="Vivienda activa"
+        className="tabular-nums max-w-[18rem] truncate rounded-md border px-2 py-1.5 text-sm outline-none focus:border-[var(--accent)]"
+        style={{ background: "var(--surface-raised)", borderColor: "var(--border-strong)", color: "var(--text)" }}
         value={selectedId ?? ""}
         onChange={(e) => selectVivienda(e.target.value || null)}
       >

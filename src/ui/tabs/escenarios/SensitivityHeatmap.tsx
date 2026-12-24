@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { periodicRate, pmt } from "@/core/finance";
 import { Card } from "@/ui/components/Card";
 import { formatEUR, formatPct } from "@/ui/format";
@@ -21,10 +22,18 @@ function lerpColor(t: number): string {
 const PLAZOS_ANIOS = [15, 20, 25, 30, 35, 40];
 const TIPOS_ANUALES = [0.015, 0.025, 0.035, 0.045, 0.055, 0.065];
 
-export function SensitivityHeatmap({ capital }: { capital: number }) {
-  const grid = PLAZOS_ANIOS.map((años) =>
-    TIPOS_ANUALES.map((tipo) => pmt(periodicRate(tipo, 12), años * 12, capital)),
+function closestIndex(values: number[], target: number): number {
+  return values.reduce((best, v, i) => (Math.abs(v - target) < Math.abs(values[best] - target) ? i : best), 0);
+}
+
+export function SensitivityHeatmap({ capital, plazoAnios, tipoAnual }: { capital: number; plazoAnios: number; tipoAnual: number }) {
+  const grid = useMemo(
+    () => PLAZOS_ANIOS.map((años) => TIPOS_ANUALES.map((tipo) => pmt(periodicRate(tipo, 12), años * 12, capital))),
+    [capital],
   );
+  // Outline the cell nearest to the user's actual loan so the grid has an anchor.
+  const filaActual = closestIndex(PLAZOS_ANIOS, plazoAnios);
+  const colActual = closestIndex(TIPOS_ANUALES, tipoAnual);
   const flat = grid.flat();
   const min = Math.min(...flat);
   const max = Math.max(...flat);
@@ -56,11 +65,18 @@ export function SensitivityHeatmap({ capital }: { capital: number }) {
                 {TIPOS_ANUALES.map((tipo, j) => {
                   const value = grid[i][j];
                   const t = norm(value);
+                  const actual = i === filaActual && j === colActual;
                   return (
                     <td
                       key={tipo}
                       className="tabular-nums rounded px-2 py-2 text-center"
-                      style={{ background: lerpColor(t), color: t > 0.55 ? "#ffffff" : "#0b0b0b" }}
+                      style={{
+                        background: lerpColor(t),
+                        color: t > 0.55 ? "#ffffff" : "#0b0b0b",
+                        outline: actual ? "2px solid var(--series-4)" : undefined,
+                        outlineOffset: actual ? -2 : undefined,
+                        fontWeight: actual ? 700 : undefined,
+                      }}
                       title={`${años} años · ${formatPct(tipo, 1)} → ${formatEUR(value, 2)}/mes`}
                     >
                       {formatEUR(value, 0)}
@@ -73,7 +89,8 @@ export function SensitivityHeatmap({ capital }: { capital: number }) {
         </table>
       </div>
       <p className="mt-3 text-xs" style={{ color: "var(--text-muted)" }}>
-        Claro = cuota más baja · oscuro = cuota más alta. Pasa el ratón por una celda para ver el detalle.
+        Claro = cuota más baja · oscuro = cuota más alta · recuadro amarillo = lo más parecido a tu hipoteca actual. Pasa
+        el ratón por una celda para ver el detalle.
       </p>
     </Card>
   );

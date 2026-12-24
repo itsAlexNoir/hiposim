@@ -2,6 +2,7 @@ import { useAppStore } from "@/store/useAppStore";
 import { tipoAnualEfectivo, useSolveResult } from "@/store/selectors";
 import type { SolveFor } from "@/core/solve";
 import { NumberField, PercentField, SelectField, TextField, ToggleField } from "@/ui/components/Field";
+import { Button, Notice } from "@/ui/components/Button";
 import { Card } from "@/ui/components/Card";
 import { formatEUR, formatMonths, formatPct } from "@/ui/format";
 
@@ -41,12 +42,15 @@ export function SolverForm() {
   return (
     <div className="flex flex-col gap-4">
       <Card title="¿Qué quieres calcular?" subtitle="Elige la incógnita; los otros tres datos son las entradas">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Incógnita a calcular">
           {SOLVE_FOR_OPTIONS.map((opt) => (
             <button
               key={opt.value}
+              type="button"
+              role="radio"
+              aria-checked={hipoteca.solveFor === opt.value}
               onClick={() => setHipoteca({ solveFor: opt.value })}
-              className="rounded border px-3 py-2 text-sm font-medium"
+              className="rounded-md border px-3 py-2 text-sm font-medium transition-colors hover:border-[var(--accent-dim)]"
               style={{
                 borderColor: hipoteca.solveFor === opt.value ? "var(--accent)" : "var(--border)",
                 background: hipoteca.solveFor === opt.value ? "var(--surface-raised)" : "transparent",
@@ -59,11 +63,8 @@ export function SolverForm() {
         </div>
 
         {!solveResult.ok && (
-          <div
-            className="mt-3 rounded border px-3 py-2 text-sm"
-            style={{ borderColor: "var(--critical)", color: "var(--critical)", background: "var(--surface-raised)" }}
-          >
-            {solveResult.error}
+          <div className="mt-3">
+            <Notice tone="error">{solveResult.error}</Notice>
           </div>
         )}
 
@@ -104,6 +105,7 @@ export function SolverForm() {
               step={1}
               min={1}
               max={40}
+              integer
             />
           )}
 
@@ -143,6 +145,7 @@ export function SolverForm() {
             <>
               <PercentField
                 label="Diferencial sobre Euríbor"
+                help="Lo que el banco suma al Euríbor en cada revisión, p. ej. Euríbor + 0,60%."
                 value={hipoteca.diferencial}
                 onChange={(v) => setHipoteca({ diferencial: v })}
                 step={0.05}
@@ -174,7 +177,8 @@ export function SolverForm() {
                 onChange={(v) => setHipoteca({ aniosFijo: v })}
                 step={1}
                 min={1}
-                max={hipoteca.plazoAniosInput - 1}
+                max={Math.max(1, hipoteca.plazoAniosInput - 1)}
+                integer
               />
               <PercentField
                 label="Tipo fijo inicial"
@@ -204,7 +208,8 @@ export function SolverForm() {
                 onChange={(v) => setHipoteca({ carenciaMeses: v })}
                 step={1}
                 min={1}
-                max={hipoteca.plazoAniosInput * 12 - 1}
+                max={Math.max(1, hipoteca.plazoAniosInput * 12 - 1)}
+                integer
               />
               <SelectField
                 label="Tipo de carencia"
@@ -220,6 +225,7 @@ export function SolverForm() {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <PercentField
               label="Comisión de apertura"
+              help="Porcentaje del capital que cobra el banco al firmar. Cada vez menos habitual; entra en la TAE."
               value={hipoteca.comisionAperturaPct}
               onChange={(v) => setHipoteca({ comisionAperturaPct: v })}
               step={0.05}
@@ -270,22 +276,20 @@ function BonificacionesEditor() {
                 suffix="€/año"
               />
             </div>
-            <button
-              onClick={() => remove(i)}
-              className="mb-0.5 rounded border px-2 py-1.5 text-xs"
-              style={{ borderColor: "var(--border)", color: "var(--text-muted)" }}
-            >
+            <Button variant="ghost" onClick={() => remove(i)} aria-label={`Quitar ${b.nombre}`}>
               Quitar
-            </button>
+            </Button>
           </div>
         ))}
-        <button
-          onClick={add}
-          className="self-start rounded border px-3 py-1.5 text-xs font-medium"
-          style={{ borderColor: "var(--accent)", color: "var(--accent)" }}
-        >
+        {hipoteca.bonificaciones.length === 0 && (
+          <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+            Ninguna. Si el banco te rebaja el tipo a cambio de domiciliar la nómina o contratar seguros, añade aquí su coste
+            anual para ver la TAE real.
+          </p>
+        )}
+        <Button variant="secondary" className="self-start" onClick={add}>
           + Añadir bonificación
-        </button>
+        </Button>
       </div>
     </Card>
   );

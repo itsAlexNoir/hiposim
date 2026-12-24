@@ -1,4 +1,5 @@
 import { useSchedule, useSolveResult, useTae } from "@/store/selectors";
+import { ExternalLink, Notice } from "@/ui/components/Button";
 import { StatTile } from "@/ui/components/StatTile";
 import { formatEUR, formatMonths, formatPct } from "@/ui/format";
 import { SolverForm } from "./hipoteca/SolverForm";
@@ -15,7 +16,7 @@ export function HipotecaTab() {
     <div className="flex flex-col gap-4">
       {solveResult.ok && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          <StatTile label="Cuota mensual" value={formatEUR(solveResult.cuota, 2)} />
+          <StatTile label="Cuota mensual" value={formatEUR(solveResult.cuota, 2)} emphasis />
           <StatTile label="Importe prestado" value={formatEUR(solveResult.capital)} />
           <StatTile label="Plazo" value={formatMonths(solveResult.plazoMesesExacto)} />
           <StatTile
@@ -48,14 +49,7 @@ export function HipotecaTab() {
           capital; la <strong>TAE</strong> ({formatPct(tae.tae)}) traduce ese TIN al coste real anual, sumando comisión
           de apertura, tasación y el coste de las bonificaciones exigidas. Por eso la TAE es la cifra que hay que
           comparar entre bancos, nunca el TIN por sí solo (
-          <a
-            href="https://www.bancosantander.es/glosario/tin/"
-            target="_blank"
-            rel="noreferrer"
-            style={{ color: "var(--accent)" }}
-          >
-            definición de TIN — Banco Santander
-          </a>
+          <ExternalLink href="https://www.bancosantander.es/glosario/tin/">definición de TIN — Banco Santander</ExternalLink>
           ).
         </p>
       )}
@@ -71,12 +65,7 @@ export function HipotecaTab() {
       )}
 
       {schedule && !schedule.ok && (
-        <div
-          className="rounded border px-3 py-2 text-sm"
-          style={{ borderColor: "var(--critical)", color: "var(--critical)", background: "var(--surface)" }}
-        >
-          {schedule.error}
-        </div>
+        <Notice tone="error">{schedule.error}</Notice>
       )}
     </div>
   );

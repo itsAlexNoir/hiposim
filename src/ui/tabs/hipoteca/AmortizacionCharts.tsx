@@ -13,12 +13,18 @@ import {
 } from "recharts";
 import type { ScheduleRow } from "@/core/schedule";
 import { Card } from "@/ui/components/Card";
-import { formatEUR, formatMonths } from "@/ui/format";
+import { formatEUR, formatMonths, tickEur } from "@/ui/format";
 
-function tickEur(v: number): string {
-  if (Math.abs(v) >= 1000) return `${Math.round(v / 1000)}k €`;
-  return `${Math.round(v)} €`;
+/** Year ticks (month 12, 24, …) — "mes 187" means nothing to a reader; "año 16" does. */
+function yearTicks(totalMeses: number): number[] {
+  const anios = Math.ceil(totalMeses / 12);
+  const paso = anios > 30 ? 10 : anios > 12 ? 5 : anios > 4 ? 2 : 1;
+  const ticks: number[] = [];
+  for (let a = paso; a * 12 <= totalMeses; a += paso) ticks.push(a * 12);
+  return ticks;
 }
+
+const tickAnio = (m: number) => `${Math.round(m / 12)}`;
 
 function CustomTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null;
@@ -28,7 +34,7 @@ function CustomTooltip({ active, payload, label }: any) {
       style={{ background: "var(--surface-raised)", borderColor: "var(--border-strong)", color: "var(--text)" }}
     >
       <div className="mb-1 font-medium" style={{ color: "var(--text-secondary)" }}>
-        Mes {label}
+        Mes {label} · {formatMonths(Number(label))}
       </div>
       {payload.map((p: any) => (
         <div key={p.dataKey} className="tabular-nums flex items-center gap-2">
@@ -42,6 +48,7 @@ function CustomTooltip({ active, payload, label }: any) {
 }
 
 export function AmortizacionCharts({ filas, mesCruce }: { filas: ScheduleRow[]; mesCruce: number | null }) {
+  const ticks = yearTicks(filas.length);
   const data = filas.map((f) => ({
     mes: f.n,
     Principal: f.principal,
@@ -56,14 +63,18 @@ export function AmortizacionCharts({ filas, mesCruce }: { filas: ScheduleRow[]; 
         subtitle="Cuánto de cada pago va a principal frente a intereses, mes a mes"
       >
         <ResponsiveContainer width="100%" height={260}>
-          <AreaChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+          <AreaChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 8 }}>
             <CartesianGrid vertical={false} stroke="var(--border)" />
             <XAxis
               dataKey="mes"
+              type="number"
+              domain={[1, filas.length]}
+              ticks={ticks}
+              tickFormatter={tickAnio}
               tick={{ fill: "var(--text-muted)", fontSize: 11 }}
               tickLine={false}
               axisLine={{ stroke: "var(--border-strong)" }}
-              label={{ value: "Mes", position: "insideBottom", offset: -2, fill: "var(--text-muted)", fontSize: 11 }}
+              label={{ value: "Año", position: "insideBottom", offset: -2, fill: "var(--text-muted)", fontSize: 11 }}
             />
             <YAxis
               tickFormatter={tickEur}
@@ -73,7 +84,7 @@ export function AmortizacionCharts({ filas, mesCruce }: { filas: ScheduleRow[]; 
               width={56}
             />
             <Tooltip content={<CustomTooltip />} />
-            <Legend wrapperStyle={{ fontSize: 12, color: "var(--text-secondary)" }} />
+            <Legend verticalAlign="top" height={28} wrapperStyle={{ fontSize: 12, color: "var(--text-secondary)" }} />
             <Area
               type="monotone"
               dataKey="Principal"
@@ -82,6 +93,7 @@ export function AmortizacionCharts({ filas, mesCruce }: { filas: ScheduleRow[]; 
               fill="var(--series-1)"
               fillOpacity={0.35}
               strokeWidth={2}
+              isAnimationActive={false}
             />
             <Area
               type="monotone"
@@ -91,6 +103,7 @@ export function AmortizacionCharts({ filas, mesCruce }: { filas: ScheduleRow[]; 
               fill="var(--series-2)"
               fillOpacity={0.35}
               strokeWidth={2}
+              isAnimationActive={false}
             />
           </AreaChart>
         </ResponsiveContainer>
@@ -101,14 +114,18 @@ export function AmortizacionCharts({ filas, mesCruce }: { filas: ScheduleRow[]; 
         subtitle={mesCruce ? `El principal supera al interés a partir del mes ${mesCruce} (${formatMonths(mesCruce)})` : undefined}
       >
         <ResponsiveContainer width="100%" height={260}>
-          <LineChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+          <LineChart data={data} margin={{ top: 4, right: 8, left: 0, bottom: 8 }}>
             <CartesianGrid vertical={false} stroke="var(--border)" />
             <XAxis
               dataKey="mes"
+              type="number"
+              domain={[1, filas.length]}
+              ticks={ticks}
+              tickFormatter={tickAnio}
               tick={{ fill: "var(--text-muted)", fontSize: 11 }}
               tickLine={false}
               axisLine={{ stroke: "var(--border-strong)" }}
-              label={{ value: "Mes", position: "insideBottom", offset: -2, fill: "var(--text-muted)", fontSize: 11 }}
+              label={{ value: "Año", position: "insideBottom", offset: -2, fill: "var(--text-muted)", fontSize: 11 }}
             />
             <YAxis
               tickFormatter={tickEur}
@@ -118,7 +135,7 @@ export function AmortizacionCharts({ filas, mesCruce }: { filas: ScheduleRow[]; 
               width={56}
             />
             <Tooltip content={<CustomTooltip />} />
-            <Line type="monotone" dataKey="Saldo" stroke="var(--series-1)" strokeWidth={2} dot={false} />
+            <Line type="monotone" dataKey="Saldo" stroke="var(--series-1)" strokeWidth={2} dot={false} isAnimationActive={false} />
             {mesCruce && (
               <ReferenceLine
                 x={mesCruce}
@@ -126,7 +143,7 @@ export function AmortizacionCharts({ filas, mesCruce }: { filas: ScheduleRow[]; 
                 strokeDasharray="4 4"
                 label={{
                   value: "Cruce principal/interés",
-                  position: "insideBottomRight",
+                  position: "insideTopLeft",
                   fill: "var(--series-4)",
                   fontSize: 11,
                 }}
