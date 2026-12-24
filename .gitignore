@@ -45,3 +45,6 @@ lerna-debug.log*
 # OS files
 .DS_Store
 Thumbs.db
+
+# Local tool output (e.g. MCP vector stores) — not part of the app
+data/

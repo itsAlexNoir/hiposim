@@ -4,12 +4,8 @@ import { useRentBuy } from "@/store/selectors";
 import { Card } from "@/ui/components/Card";
 import { NumberField, PercentField } from "@/ui/components/Field";
 import { StatTile } from "@/ui/components/StatTile";
-import { formatEUR } from "@/ui/format";
+import { formatEUR, tickEur } from "@/ui/format";
 
-function tickEur(v: number): string {
-  if (Math.abs(v) >= 1000) return `${Math.round(v / 1000)}k €`;
-  return `${Math.round(v)} €`;
-}
 
 export function RentBuyPanel() {
   const escenarios = useAppStore((s) => s.escenarios);

@@ -2,10 +2,9 @@
 name = "hiposim"
 version = "0.3.1"
 description = "Simulador de hipotecas y compra de vivienda"
-authors = ["you"]
+authors = ["Alex de la Calle"]
 edition = "2021"
-
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+rust-version = "1.77.2"
 
 [lib]
 # The `_lib` suffix may seem redundant but it is necessary
@@ -20,7 +19,17 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
-tauri-plugin-fs = "2"
+tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+
+# Desktop release build: optimise for a small, fast binary. Startup time and
+# installer size are what users feel; the heavy lifting (UI + engine) runs
+# in the webview, so the Rust side benefits most from size, not throughput.
+[profile.release]
+codegen-units = 1 # better cross-crate optimisation, slower compile
+lto = true        # whole-program link-time optimisation
+opt-level = "s"   # optimise for size
+panic = "abort"   # no unwinding tables
+strip = true      # drop debug symbols from the shipped binary

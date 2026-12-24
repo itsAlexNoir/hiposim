@@ -6,7 +6,7 @@
 
 **Simulador de hipotecas y de compra de vivienda en Salamanca**, Castilla y León. Desktop app para Windows y macOS — explora hipotecas, calcula el coste real de comprar una casa (impuestos, notaría, registro, tasación), y compara precios frente a metros cuadrados por barrio, todo en un panel denso pensado para analizar, no solo para mirar.
 
-Construida con [Tauri v2](https://v2.tauri.app/) + React + TypeScript. El motor de cálculo es TypeScript puro, con 101 tests que lo verifican contra los valores exactos de una hoja de cálculo de referencia y contra los tipos fiscales publicados por la Junta de Castilla y León.
+Construida con [Tauri v2](https://v2.tauri.app/) + React + TypeScript. El motor de cálculo es TypeScript puro, con más de 120 tests que lo verifican contra los valores exactos de una hoja de cálculo de referencia y contra los tipos fiscales publicados por la Junta de Castilla y León.
 
 ![Panel](docs/screenshots/panel.png)
 
@@ -52,13 +52,13 @@ Construida con [Tauri v2](https://v2.tauri.app/) + React + TypeScript. El motor 
 
 | Pieza | Elección | Por qué |
 |---|---|---|
-| Shell de escritorio | [Tauri v2](https://v2.tauri.app/) | Instalador nativo ~8 MB (frente a ~100 MB de Electron); el lado Rust es la plantilla por defecto sin tocar — toda la lógica vive en TypeScript |
+| Shell de escritorio | [Tauri v2](https://v2.tauri.app/) | Instalador nativo ~8 MB (frente a ~100 MB de Electron). El lado Rust (`src-tauri/src/`) guarda el estado de forma atómica y con *debounce*, y hace las exportaciones CSV con un diálogo nativo; el perfil `release` usa LTO, `opt-level = "s"` y `strip` |
 | UI | React 19 + TypeScript + Vite | — |
 | Estado | [Zustand](https://github.com/pmndrs/zustand) | Store mínimo con solo *inputs*; todo lo demás se deriva con selectores puros (`src/store/selectors.ts`) — imposible que un gráfico y una tabla se desincronicen |
 | Gráficos | [Recharts](https://recharts.org/) + SVG a medida (mapa de calor, waterfall) | Paleta y especificaciones de marca validadas con la skill `dataviz` (contraste, daltonismo) |
 | Estilos | Tailwind CSS v4 | Tema oscuro único, sin alternancia claro/oscuro (app de escritorio, no un artefacto compartible) |
-| Tests | Vitest | Solo `src/core/` — el motor se prueba a fondo; la UI no tiene tests unitarios |
-| Persistencia | `zustand/middleware persist` con un adaptador de storage propio | Escribe en el directorio de datos de la app vía `@tauri-apps/plugin-fs`; usa `localStorage` como *fallback* cuando se ejecuta como web app (`vite dev`) |
+| Tests | Vitest + `cargo test` | El motor (`src/core/`) se prueba a fondo; también los helpers puros de la UI (formato, CSV, entrada numérica) y la persistencia en Rust |
+| Persistencia | `zustand/middleware persist` + comandos Rust propios | `src-tauri/src/persist.rs`: agrupa las escrituras (400 ms), escribe en un temporal + `rename` (nunca deja un JSON a medias) y guarda una copia `.bak`. El webview no tiene permisos de sistema de archivos. En `vite dev` usa `localStorage` |
 
 La propiedad clave del diseño: **la app es una web app pura que Tauri envuelve**. Nada de la lógica de negocio depende de Tauri, así que todo se desarrolla y prueba con `vite dev` en un navegador normal — el shell nativo entra en juego solo al empaquetar.
 
@@ -85,7 +85,7 @@ npm run test:watch    # modo watch
 npx tsc --noEmit       # comprobación de tipos, sin emitir nada
 ```
 
-101 tests cubren `src/core/`: valores dorados verificados contra la hoja de cálculo de referencia (`Calculadora de préstamos simple y tabla de amortización.xlsx`), *round-trips* del solver de 4 vías, cierre exacto del cuadro de amortización (fijo/variable/mixto, carencia, amortización anticipada), los tramos del ITP de Castilla y León, y la separación de gastos de la Ley 5/2019.
+Los tests cubren `src/core/`: valores dorados verificados contra la hoja de cálculo de referencia (`Calculadora de préstamos simple y tabla de amortización.xlsx`), *round-trips* del solver de 4 vías, cierre exacto del cuadro de amortización (fijo/variable/mixto, carencia, amortización anticipada), los tramos del ITP de Castilla y León, y la separación de gastos de la Ley 5/2019.
 
 ## Compilar la app de escritorio
 
@@ -121,7 +121,8 @@ src/store/
 src/ui/
   components/                  Card, StatTile, campos de formulario reutilizables
   tabs/                        las 5 pestañas: Panel, Hipoteca, Compra, Viviendas, Escenarios
-src-tauri/                 shell nativo de Tauri (Rust) — ventana, filesystem, empaquetado
+src/platform/native.ts     único puente con Tauri (estado, guardar archivo, abrir enlaces), con alternativa para navegador
+src-tauri/                 shell nativo de Tauri (Rust) — persistencia atómica, diálogos nativos, empaquetado
 .github/workflows/
   ci.yml                        tests + typecheck en cada push/PR
   release.yml                   instaladores Windows/macOS al crear un tag

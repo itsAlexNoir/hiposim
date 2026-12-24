@@ -181,8 +181,12 @@ function extraForMonth(
   let acortaPlazo = false;
 
   for (const a of anticipaciones) {
+    // A recurrente with a missing/invalid frequency (e.g. just switched
+    // from "unica" in the UI) degrades to a single payment at `mes`
+    // instead of a NaN modulo that would silently never fire.
+    const frecuencia = a.tipo === "recurrente" && Number.isFinite(a.frecuenciaMeses) ? Math.round(a.frecuenciaMeses) : 0;
     const aplica =
-      a.tipo === "unica" ? a.mes === mes : mes >= a.mes && (mes - a.mes) % a.frecuenciaMeses === 0;
+      a.tipo === "unica" || frecuencia < 1 ? a.mes === mes : mes >= a.mes && (mes - a.mes) % frecuencia === 0;
     if (!aplica) continue;
     total += a.importe;
     if (a.modo === "reducirCuota") forzarRecalculo = true;
@@ -196,14 +200,22 @@ function extraForMonth(
 // Dates
 // ---------------------------------------------------------------------
 
-function addMonths(start: Date, months: number): Date {
-  const d = new Date(start.getTime());
-  d.setMonth(d.getMonth() + months);
-  return d;
-}
-
-function toIsoDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
+/**
+ * Calendar date of payment `months` months after `start`, as a local
+ * yyyy-mm-dd string. Works on calendar components rather than
+ * `Date#setMonth` + `toISOString`, which (a) overflow short months — a
+ * loan signed on 31 January would otherwise "pay" on 3 March — and (b)
+ * convert to UTC, shifting the date a day back or forth depending on the
+ * machine's timezone. The day is clamped to the target month's last day,
+ * the convention Spanish banks use for end-of-month signing dates.
+ */
+export function paymentDate(start: Date, months: number): string {
+  const totalMonths = start.getFullYear() * 12 + start.getMonth() + months;
+  const year = Math.floor(totalMonths / 12);
+  const month = totalMonths - year * 12; // 0-11
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  const day = Math.min(start.getDate(), lastDay);
+  return `${String(year).padStart(4, "0")}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 // ---------------------------------------------------------------------
@@ -304,7 +316,7 @@ export function generateSchedule(input: ScheduleInput): ScheduleResult {
 
       filas.push({
         n: mes,
-        fecha: toIsoDate(addMonths(fechaInicio, mes)),
+        fecha: paymentDate(fechaInicio, mes),
         saldoInicial: saldo,
         tipoAnualVigente: rateMensual * 12,
         cuota,

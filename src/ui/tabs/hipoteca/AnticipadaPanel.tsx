@@ -1,6 +1,7 @@
 import { comisionMaximaAmortizacionAnticipada } from "@/core/spain/limits";
 import { useAppStore } from "@/store/useAppStore";
 import { tipoParaPenalizacion, useSchedule, useScheduleSinAnticipada } from "@/store/selectors";
+import { Button } from "@/ui/components/Button";
 import { Card } from "@/ui/components/Card";
 import { NumberField, SelectField } from "@/ui/components/Field";
 import { StatTile } from "@/ui/components/StatTile";
@@ -41,17 +42,28 @@ export function AnticipadaPanel() {
     >
       <div className="flex flex-col gap-3">
         {hipoteca.amortizacionesAnticipadas.map((a, i) => (
-          <div key={i} className="grid grid-cols-2 gap-2 rounded border p-2 sm:grid-cols-5" style={{ borderColor: "var(--border)" }}>
+          <div key={i} className="grid grid-cols-2 items-end gap-2 rounded-md border p-3 sm:grid-cols-6">
             <SelectField
               label="Frecuencia"
               value={a.tipo}
-              onChange={(v) => update(i, { tipo: v as "unica" | "recurrente" })}
+              onChange={(v) =>
+                // Seed a frequency when switching to recurrente — without one the payment never applied.
+                update(i, v === "recurrente" ? { tipo: v, frecuenciaMeses: a.tipo === "recurrente" ? a.frecuenciaMeses : 12 } : { tipo: v })
+              }
               options={[
                 { value: "unica", label: "Pago único" },
                 { value: "recurrente", label: "Recurrente" },
               ]}
             />
-            <NumberField label="Mes" value={a.mes} onChange={(v) => update(i, { mes: v })} step={1} min={1} />
+            <NumberField
+              label={a.tipo === "recurrente" ? "Desde el mes" : "Mes"}
+              value={a.mes}
+              onChange={(v) => update(i, { mes: v })}
+              step={1}
+              min={1}
+              integer
+              help="Número de cuota (1 = primer mes). 12 = al cumplir el primer año."
+            />
             {a.tipo === "recurrente" && (
               <NumberField
                 label="Cada (meses)"
@@ -59,6 +71,7 @@ export function AnticipadaPanel() {
                 onChange={(v) => update(i, { frecuenciaMeses: v })}
                 step={1}
                 min={1}
+                integer
               />
             )}
             <NumberField label="Importe" value={a.importe} onChange={(v) => update(i, { importe: v })} step={500} min={0} suffix="€" />
@@ -73,23 +86,15 @@ export function AnticipadaPanel() {
             />
             <div className="flex items-end gap-2">
               <PenalizacionBadge mes={a.mes} importe={a.importe} />
-              <button
-                onClick={() => remove(i)}
-                className="mb-0.5 rounded border px-2 py-1.5 text-xs"
-                style={{ borderColor: "var(--border)", color: "var(--text-muted)" }}
-              >
+              <Button variant="ghost" onClick={() => remove(i)}>
                 Quitar
-              </button>
+              </Button>
             </div>
           </div>
         ))}
-        <button
-          onClick={add}
-          className="self-start rounded border px-3 py-1.5 text-xs font-medium"
-          style={{ borderColor: "var(--accent)", color: "var(--accent)" }}
-        >
+        <Button variant="secondary" className="self-start" onClick={add}>
           + Añadir amortización
-        </button>
+        </Button>
 
         {hipoteca.amortizacionesAnticipadas.length > 0 && ahorro !== null && (
           <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">

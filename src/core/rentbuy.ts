@@ -17,7 +17,19 @@ export interface RentBuyInput {
   // Comprando:
   entradaAportada: number;
   costesCompra: number;
+  /**
+   * Flat monthly mortgage payment. Only used when `pagosHipoteca` is not
+   * given — prefer the real payment stream, which captures rate
+   * revisions, carencia, early repayments and the loan ending.
+   */
   cuotaHipotecaMensual: number;
+  /**
+   * Actual mortgage outflow for each month (cuota + extra), normally
+   * `schedule.filas.map(f => f.cuota + f.extra)`. Months beyond its
+   * length count as 0: once the loan is paid off the buyer only bears the
+   * recurring costs, and the renter invests correspondingly less.
+   */
+  pagosHipoteca?: number[];
   costesRecurrentesAnuales: CostesRecurrentesAnuales;
   valorViviendaEstimadoFinal: number;
   saldoPendienteFinal: number;
@@ -71,7 +83,8 @@ export function compararAlquilarComprar(input: RentBuyInput): RentBuyResultado |
 
   for (let mes = 1; mes <= nMeses; mes++) {
     carteraAlquilando *= 1 + rMensualInversion;
-    const gastoComprando = input.cuotaHipotecaMensual + recurrentesMensual;
+    const pagoHipoteca = input.pagosHipoteca ? (input.pagosHipoteca[mes - 1] ?? 0) : input.cuotaHipotecaMensual;
+    const gastoComprando = pagoHipoteca + recurrentesMensual;
     carteraAlquilando += gastoComprando - alquilerMensual;
     costeTotalAlquilerAcumulado += alquilerMensual;
     alquilerMensual *= 1 + crecimientoAlquilerMensual;

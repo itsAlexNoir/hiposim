@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import {
@@ -54,11 +55,25 @@ export interface AppState {
 
   escenarios: EscenariosConfig;
   setEscenarios: (patch: Partial<EscenariosConfig>) => void;
+
+  /** Restores every input to the seeded example data (keeps the active tab). */
+  resetToDefaults: () => void;
 }
 
-/** Fields persisted to disk (app-data dir under Tauri, localStorage in the browser) — excludes activeTab and every action. */
+const DATA_DEFAULTS = {
+  condicionesComprador: CONDICIONES_COMPRADOR_INICIAL,
+  viviendas: VIVIENDAS_INICIALES,
+  viviendaSeleccionadaId: VIVIENDA_SELECCIONADA_INICIAL,
+  hipoteca: HIPOTECA_INICIAL,
+  otrosCostes: OTROS_COSTES_INICIAL,
+  perfilFinanciero: PERFIL_FINANCIERO_INICIAL,
+  escenarios: ESCENARIOS_INICIAL,
+};
+
+/** Fields persisted to disk (app-data dir under Tauri, localStorage in the browser) — every action is excluded. */
 type PersistedState = Pick<
   AppState,
+  | "activeTab"
   | "condicionesComprador"
   | "viviendas"
   | "viviendaSeleccionadaId"
@@ -107,6 +122,8 @@ export const useAppStore = create<AppState>()(
 
       escenarios: ESCENARIOS_INICIAL,
       setEscenarios: (patch) => set((s) => ({ escenarios: { ...s.escenarios, ...patch } })),
+
+      resetToDefaults: () => set(DATA_DEFAULTS),
     }),
     {
       name: "hiposim-state",
@@ -130,6 +147,8 @@ export const useAppStore = create<AppState>()(
         } as unknown as PersistedState;
       },
       partialize: (s): PersistedState => ({
+        // Returning users land where they left off; first launch shows "inicio".
+        activeTab: s.activeTab,
         condicionesComprador: s.condicionesComprador,
         viviendas: s.viviendas,
         viviendaSeleccionadaId: s.viviendaSeleccionadaId,
@@ -144,9 +163,18 @@ export const useAppStore = create<AppState>()(
       // for that field instead of `undefined`.
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<PersistedState>;
+        const viviendas = Array.isArray(p.viviendas) ? p.viviendas : current.viviendas;
+        // A persisted selection can point at a vivienda that no longer
+        // exists (hand-edited file, older version) — fall back to the first.
+        const seleccion = p.viviendaSeleccionadaId ?? current.viviendaSeleccionadaId;
+        const viviendaSeleccionadaId = viviendas.some((v) => v.id === seleccion)
+          ? seleccion
+          : (viviendas[0]?.id ?? null);
         return {
           ...current,
           ...p,
+          viviendas,
+          viviendaSeleccionadaId,
           condicionesComprador: { ...current.condicionesComprador, ...p.condicionesComprador },
           hipoteca: { ...current.hipoteca, ...p.hipoteca },
           otrosCostes: { ...current.otrosCostes, ...p.otrosCostes },
@@ -157,3 +185,13 @@ export const useAppStore = create<AppState>()(
     },
   ),
 );
+
+/** True once persisted state has been loaded — the UI waits for it to avoid a flash of the seed data. */
+export function useHasHydrated(): boolean {
+  const [hydrated, setHydrated] = useState(() => useAppStore.persist.hasHydrated());
+  useEffect(() => {
+    if (useAppStore.persist.hasHydrated()) setHydrated(true);
+    return useAppStore.persist.onFinishHydration(() => setHydrated(true));
+  }, []);
+  return hydrated;
+}

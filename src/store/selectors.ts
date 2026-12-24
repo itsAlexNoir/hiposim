@@ -111,47 +111,68 @@ function composeTasaConfig(c: HipotecaConfig, solved: SolveSuccess): TasaConfig 
   };
 }
 
-export function useSolveResult(): SolveResult {
-  const hipoteca = useAppStore((s) => s.hipoteca);
-  return useMemo(() => solveLoan(composeSolveInput(hipoteca)), [hipoteca]);
+// ---------------------------------------------------------------------
+// Shared derived-state cache
+//
+// Store slices are immutable — every edit produces a new `hipoteca`
+// object — so the slice reference itself is a perfect cache key. Without
+// this, each hook (and each component calling it) recomputed its own
+// solve + schedule: the Panel tab alone rebuilt the amortization table 3×
+// and re-solved the loan 4× per render. WeakMaps let superseded configs
+// be garbage-collected.
+// ---------------------------------------------------------------------
+
+/** Date every simulated schedule starts from — one per session so every view agrees. */
+export const FECHA_INICIO_APP = new Date();
+
+const solveCache = new WeakMap<HipotecaConfig, SolveResult>();
+const scheduleCache = new WeakMap<HipotecaConfig, ScheduleResult | null>();
+const scheduleSinAnticipadaCache = new WeakMap<HipotecaConfig, ScheduleResult | null>();
+
+function cached<V>(cache: WeakMap<HipotecaConfig, V>, key: HipotecaConfig, compute: () => V): V {
+  if (cache.has(key)) return cache.get(key) as V;
+  const value = compute();
+  cache.set(key, value);
+  return value;
 }
 
-const FECHA_INICIO_APP = new Date();
+export function solveHipoteca(c: HipotecaConfig): SolveResult {
+  return cached(solveCache, c, () => solveLoan(composeSolveInput(c)));
+}
+
+function buildSchedule(c: HipotecaConfig, conAnticipada: boolean): ScheduleResult | null {
+  const solved = solveHipoteca(c);
+  if (!solved.ok) return null;
+  return generateSchedule({
+    capital: solved.capital,
+    plazoMeses: solved.plazoMeses,
+    fechaInicio: FECHA_INICIO_APP,
+    tasa: composeTasaConfig(c, solved),
+    carencia: c.carenciaMeses > 0 ? { meses: c.carenciaMeses, tipo: c.carenciaTipo } : undefined,
+    amortizacionesAnticipadas: conAnticipada ? c.amortizacionesAnticipadas : undefined,
+  });
+}
+
+export function scheduleHipoteca(c: HipotecaConfig): ScheduleResult | null {
+  return cached(scheduleCache, c, () => buildSchedule(c, true));
+}
+
+export function useSolveResult(): SolveResult {
+  const hipoteca = useAppStore((s) => s.hipoteca);
+  return solveHipoteca(hipoteca);
+}
 
 export function useSchedule(): ScheduleResult | null {
   const hipoteca = useAppStore((s) => s.hipoteca);
-  const solveResult = useSolveResult();
-
-  return useMemo(() => {
-    if (!solveResult.ok) return null;
-    const tasa = composeTasaConfig(hipoteca, solveResult);
-    return generateSchedule({
-      capital: solveResult.capital,
-      plazoMeses: solveResult.plazoMeses,
-      fechaInicio: FECHA_INICIO_APP,
-      tasa,
-      carencia: hipoteca.carenciaMeses > 0 ? { meses: hipoteca.carenciaMeses, tipo: hipoteca.carenciaTipo } : undefined,
-      amortizacionesAnticipadas: hipoteca.amortizacionesAnticipadas,
-    });
-  }, [hipoteca, solveResult]);
+  return scheduleHipoteca(hipoteca);
 }
 
 /** Same schedule but ignoring amortizacionesAnticipadas — the baseline the early-repayment simulator compares against. */
 export function useScheduleSinAnticipada(): ScheduleResult | null {
   const hipoteca = useAppStore((s) => s.hipoteca);
-  const solveResult = useSolveResult();
-
-  return useMemo(() => {
-    if (!solveResult.ok) return null;
-    const tasa = composeTasaConfig(hipoteca, solveResult);
-    return generateSchedule({
-      capital: solveResult.capital,
-      plazoMeses: solveResult.plazoMeses,
-      fechaInicio: FECHA_INICIO_APP,
-      tasa,
-      carencia: hipoteca.carenciaMeses > 0 ? { meses: hipoteca.carenciaMeses, tipo: hipoteca.carenciaTipo } : undefined,
-    });
-  }, [hipoteca, solveResult]);
+  return cached(scheduleSinAnticipadaCache, hipoteca, () =>
+    hipoteca.amortizacionesAnticipadas.length === 0 ? scheduleHipoteca(hipoteca) : buildSchedule(hipoteca, false),
+  );
 }
 
 /** Which legal penalty regime applies to an amortización anticipada made in a given month, for a mixto loan. */
@@ -289,6 +310,7 @@ export function useRentBuy(): RentBuyResultado | null {
       entradaAportada,
       costesCompra: resumenCompra.totalImpuestos + resumenCompra.totalOtrosCostes,
       cuotaHipotecaMensual: solveResult.cuota,
+      pagosHipoteca: schedule.filas.map((f) => f.cuota + f.extra),
       costesRecurrentesAnuales: DEFAULT_COSTES_RECURRENTES,
       valorViviendaEstimadoFinal,
       saldoPendienteFinal,
